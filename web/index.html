@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>F&amp;O Desk</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-mode="LIVE">
+  <div id="toastContainer" class="toast-stack" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- MINIMALIST SINGLE-ROW TOP BAR -->
+    <header class="top-header">
+      <div class="header-left">
+        <span class="brand-name">F&amp;O Desk</span>
+        <span class="sep" aria-hidden="true">/</span>
+        <span id="phasePill" class="meta-text">Expiry --</span>
+        <span class="sep" aria-hidden="true">·</span>
+        <time id="istClock" class="mono meta-text">--:--:-- IST</time>
+      </div>
+
+      <div class="header-actions">
+        <span class="status-inline" id="feedHealthPill">
+          <span class="status-dot warn" id="feedDot"></span>
+          <span id="feedStatusText">Connecting</span>
+        </span>
+        <a class="btn btn-sm btn-ghost" id="kiteHeaderBtn" href="/kite/login">Sign in to Kite</a>
+        <button class="btn btn-sm btn-ghost" id="refreshQuotesBtn" type="button">Refresh</button>
+        <button class="btn btn-sm btn-ghost btn-pause" id="screenerToggleBtn" type="button">Screener On</button>
+        <button class="btn btn-sm btn-ghost" id="setupBtn" type="button">Setup</button>
+      </div>
+    </header>
+
+    <!-- PENDING GAP ALERT STRIP (SHOWN ONLY WHEN NEW ALERTS EXIST) -->
+    <div id="signalAlertBar" class="alert-stack hidden">
+      <div class="banner banner-info">
+        <div class="banner-body">
+          <span class="banner-title">Gap alert</span>
+          <span class="banner-msg" id="signalAlertText">Matching stock ready</span>
+          <div class="head-actions" id="signalAlertChips"></div>
+        </div>
+      </div>
+    </div>
+
+    <main class="single-screen">
+      <!-- COLLAPSIBLE SINGLE-LINE DTE RULES RIBBON -->
+      <section class="rules-ribbon" id="rulesBar">
+        <div class="rules-ribbon-bar">
+          <div class="rules-ribbon-left">
+            <span class="ribbon-label">Rules</span>
+            <div class="seg-group" id="dteRulePills"></div>
+            <span class="rules-summary mono" id="rulesSummaryText">Gap &ge; 2% &middot; Call ATM &middot; Put ATM &middot; &plusmn;10</span>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-sm btn-ghost" id="toggleRulesEditBtn" type="button" aria-expanded="false">Edit rules</button>
+          </div>
+        </div>
+
+        <div class="rules-editor hidden" id="rulesEditorDrawer">
+          <div class="rules-editor-head">
+            <div class="head-actions">
+              <button class="btn btn-sm btn-ghost" id="addDteRuleBtn" type="button">+ Window</button>
+              <button class="btn btn-sm btn-ghost" id="delDteRuleBtn" type="button">Remove window</button>
+            </div>
+            <div class="head-actions">
+              <label class="inline-field"><span>Expiry</span><input class="ctrl-input" id="cfgCurrExp" type="date" /></label>
+              <label class="inline-field"><span>Next</span><input class="ctrl-input" id="cfgNextExp" type="date" /></label>
+              <button class="btn btn-sm btn-primary" id="saveRulesBtn" type="button">Save rules</button>
+            </div>
+          </div>
+
+          <div class="rules-strip-fields">
+            <label><span>Min days</span><input class="ctrl-input" id="ruleMinDte" type="number" min="0" /></label>
+            <label><span>Max days</span><input class="ctrl-input" id="ruleMaxDte" type="number" min="0" /></label>
+            <label><span>Open down &ge; %</span><input class="ctrl-input" id="ruleGapDown" type="number" step="0.1" min="0.2" max="25" /></label>
+            <label><span>Call default</span><select class="ctrl-select" id="ruleCallOffset"></select></label>
+            <label><span>Open up &ge; %</span><input class="ctrl-input" id="ruleGapUp" type="number" step="0.1" min="0.2" max="25" /></label>
+            <label><span>Put default</span><select class="ctrl-select" id="rulePutOffset"></select></label>
+            <label><span>Grid range</span><select class="ctrl-select" id="ruleGridRange"></select></label>
+            <label><span>SL %</span><input class="ctrl-input" id="ruleSlPct" type="number" step="1" min="5" max="300" /></label>
+            <label><span>Target %</span><input class="ctrl-input" id="ruleTgtPct" type="number" step="1" min="5" max="98" /></label>
+            <label class="chk-inline"><input id="ruleAutoRoll" type="checkbox" /> <span>Next month</span></label>
+          </div>
+        </div>
+      </section>
+
+      <!-- UNIFIED SPLIT WORKSPACE: SCREENER (LEFT) | STRIKE GRID & EXECUTION (RIGHT) -->
+      <div class="desk-split">
+        <!-- LEFT PANE: TWO-SECTION GAP SCREENER -->
+        <section class="desk-pane screener-pane">
+          <div class="pane-head">
+            <div class="pane-head-copy">
+              <h2 class="pane-title">Gap screener <span class="title-count" id="scannerCount"></span></h2>
+              <div class="pane-sub" id="scannerMandateSub">2% gap mandate across NSE F&amp;O stocks</div>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-sm btn-ghost" id="toggleAddStockBtn" type="button">+ Stock</button>
+              <button class="btn btn-sm btn-ghost" id="resetDayBtn" type="button">Reset skipped</button>
+            </div>
+          </div>
+
+          <div id="addStockBox" class="search-picker-wrap hidden">
+            <input class="ctrl-input" id="nfoSearchInput" type="search" placeholder="Add NSE F&amp;O stock (e.g. KOTAKBANK, HAL)..." style="width:100%;" />
+            <div id="nfoSearchResults" class="search-results hidden"></div>
+          </div>
+
+          <div class="screener-toolbar">
+            <input class="ctrl-input screener-search" id="scannerSearch" type="search" placeholder="Filter symbol..." />
+            <div class="seg-group" id="scannerFilters">
+              <button type="button" class="pill-btn" data-filter="ready" id="pillReady">2%+ (0)</button>
+              <button type="button" class="pill-btn active" data-filter="all" id="pillAll">All F&amp;O</button>
+            </div>
+          </div>
+
+          <div class="screener-panes-stack">
+            <div class="screener-subpane screener-subpane-pos">
+              <div class="screener-subpane-head pos-head">
+                <span class="subpane-label"><span class="dir-dot up"></span>Opened up &mdash; Sell Put</span>
+                <span class="title-count" id="posPaneCount">0</span>
+              </div>
+              <div class="table-wrap screener-subtable-wrap">
+                <table class="data-table screener-table">
+                  <thead>
+                    <tr>
+                      <th>Stock</th>
+                      <th class="num">Prev</th>
+                      <th class="num">Open</th>
+                      <th class="num">LTP</th>
+                      <th class="num">Move</th>
+                      <th>Default</th>
+                      <th class="num"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="scannerPosBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="screener-subpane screener-subpane-neg">
+              <div class="screener-subpane-head neg-head">
+                <span class="subpane-label"><span class="dir-dot down"></span>Opened down &mdash; Sell Call</span>
+                <span class="title-count" id="negPaneCount">0</span>
+              </div>
+              <div class="table-wrap screener-subtable-wrap">
+                <table class="data-table screener-table">
+                  <thead>
+                    <tr>
+                      <th>Stock</th>
+                      <th class="num">Prev</th>
+                      <th class="num">Open</th>
+                      <th class="num">LTP</th>
+                      <th class="num">Move</th>
+                      <th>Default</th>
+                      <th class="num"></th>
+                    </tr>
+                  </thead>
+                  <tbody id="scannerNegBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RIGHT PANE: ATM ±10 STRIKE GRID & MANUAL ORDER TICKET -->
+        <section class="desk-pane grid-pane">
+          <div class="instrument-head">
+            <div class="instrument-copy">
+              <div class="instrument-title-row">
+                <h2 class="instrument-title" id="gridTitle">Select a stock</h2>
+                <span class="tag-pill hidden" id="gridTriggerBadge">--</span>
+                <span class="price-src-tag" id="gridPriceBadge">Estimated</span>
+              </div>
+              <div class="pane-sub mono" id="gridSub">Pick any stock on the left to load its ATM &plusmn;10 strike grid.</div>
+            </div>
+            <div class="instrument-actions">
+              <div class="side-toggle" id="mSideToggle">
+                <button type="button" class="side-btn" data-side="CE">Sell Call</button>
+                <button type="button" class="side-btn" data-side="PE">Sell Put</button>
+              </div>
+              <button class="btn btn-sm btn-ghost" id="mRefreshPricesBtn" type="button" title="Refresh live option prices">Refresh</button>
+              <button class="btn btn-sm btn-ghost" id="mResetDefaultBtn" type="button" title="Reset to DTE rule default">Default</button>
+            </div>
+          </div>
+
+          <div class="order-params-bar">
+            <label><span>Lots <small class="muted">(&times;<span id="mLotSize">1</span>)</small></span>
+              <input class="ctrl-input mono" id="mLotsInput" type="number" min="1" step="1" value="1" />
+            </label>
+            <label><span>Order</span>
+              <select class="ctrl-select" id="mOrderType">
+                <option value="limit">Limit</option>
+                <option value="market">Market</option>
+              </select>
+            </label>
+            <label><span>Product</span>
+              <select class="ctrl-select" id="mProductType">
+                <option value="MIS">MIS</option>
+                <option value="NRML">NRML</option>
+              </select>
+            </label>
+            <label><span>SL %</span>
+              <input class="ctrl-input mono" id="mSlPct" type="number" min="5" max="300" step="1" value="35" />
+            </label>
+            <label><span>Target %</span>
+              <input class="ctrl-input mono" id="mTgtPct" type="number" min="5" max="98" step="1" value="60" />
+            </label>
+          </div>
+
+          <div class="strike-grid-section">
+            <div class="strike-grid-toolbar">
+              <div class="strike-grid-hint">
+                <span class="grid-heading" id="mGridHeading">Strike grid (ATM &plusmn;10)</span>
+                <span class="muted">Click for one strike, or tick boxes for a basket</span>
+              </div>
+              <span class="selected-count mono" id="mSelectedCountBadge">0 selected</span>
+            </div>
+
+            <div class="strike-grid-two-col">
+              <div class="strike-col-card">
+                <div class="strike-col-head" id="mLeftColTitle">ATM to ATM + 10</div>
+                <div class="table-wrap strike-col-table-wrap">
+                  <table class="data-table strike-grid-table">
+                    <thead>
+                      <tr>
+                        <th style="width:26px;"></th>
+                        <th>Offset</th>
+                        <th>Strike</th>
+                        <th class="num">Price</th>
+                        <th class="num">Credit</th>
+                        <th class="num">Breakeven</th>
+                      </tr>
+                    </thead>
+                    <tbody id="mGridLeftBody"></tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="strike-col-card">
+                <div class="strike-col-head" id="mRightColTitle">ATM to ATM - 10</div>
+                <div class="table-wrap strike-col-table-wrap">
+                  <table class="data-table strike-grid-table">
+                    <thead>
+                      <tr>
+                        <th style="width:26px;"></th>
+                        <th>Offset</th>
+                        <th>Strike</th>
+                        <th class="num">Price</th>
+                        <th class="num">Credit</th>
+                        <th class="num">Breakeven</th>
+                      </tr>
+                    </thead>
+                    <tbody id="mGridRightBody"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- SINGLE CONTRACT OR MULTI-STRIKE BASKET EDITOR -->
+          <div class="single-edit-bar" id="mSingleEditBar">
+            <label><span>Selected contract</span>
+              <div class="mono contract-preview" id="mContractPreview">--</div>
+            </label>
+            <label><span>Sell price (&#8377;) <small class="muted" id="mBidAskHint"></small></span>
+              <input class="ctrl-input mono" id="mLimitPrice" type="number" min="0.05" step="0.05" />
+            </label>
+          </div>
+
+          <div id="mBasketWrap" class="basket-wrap hidden">
+            <div class="strike-grid-toolbar" style="margin-bottom:6px;">
+              <span class="grid-heading">Basket (<span id="mBasketCount">0</span> strikes)</span>
+              <span class="muted">Adjust lots or price per leg before reviewing</span>
+            </div>
+            <div class="table-wrap" style="max-height:175px;">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Contract</th>
+                    <th class="num">Lots</th>
+                    <th class="num">Price (&#8377;)</th>
+                    <th class="num">SL / Target</th>
+                    <th class="num">Credit</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="mBasketBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="mOrderError" class="banner banner-danger hidden"></div>
+
+          <div id="mFinalReviewBox" class="banner banner-confirm hidden">
+            <div class="banner-body">
+              <span class="banner-title">Confirm live Kite order</span>
+              <span class="banner-msg mono" id="mFinalSummaryText">--</span>
+            </div>
+          </div>
+
+          <!-- UNIFIED EXECUTION DOCK: IMPACT METRICS + CONFIRMATION CTA -->
+          <div class="order-dock">
+            <div class="impact-metrics">
+              <div class="metric-item">
+                <span class="kpi-label">Upfront credit</span>
+                <strong class="mono pos" id="mCalcCredit">--</strong>
+              </div>
+              <div class="metric-item">
+                <span class="kpi-label" id="mMarginLabel">Margin (est)</span>
+                <strong class="mono" id="mCalcMargin">--</strong>
+              </div>
+              <div class="metric-item">
+                <span class="kpi-label">No-loss price</span>
+                <strong class="mono" id="mBreakeven">--</strong>
+              </div>
+            </div>
+
+            <div class="dock-actions">
+              <button class="btn btn-sm btn-ghost hidden" id="mDismissBtn" type="button">Skip alert</button>
+              <div class="head-actions" id="mStep1Actions">
+                <button class="btn btn-primary" id="mReviewBtn" type="button" disabled>Review live order</button>
+              </div>
+              <div class="head-actions hidden" id="mStep2Actions">
+                <button class="btn btn-ghost" id="mBackBtn" type="button">Edit</button>
+                <button class="btn btn-danger-solid" id="mConfirmBtn" type="button">Yes, send order to Kite</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- OPEN SOLD TRADES & CLOSED HISTORY -->
+      <section class="desk-pane positions-pane" id="openPositionsSection">
+        <div class="pane-head">
+          <div class="pane-head-copy">
+            <h2 class="pane-title">Open sold trades <span class="title-count" id="positionsCount">(0)</span></h2>
+            <div class="pane-sub">Live Zerodha Kite positions. Alerts notify on SL or Target — nothing closes automatically.</div>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-sm btn-ghost" id="syncPosBtn" type="button">Sync from Kite</button>
+            <button class="btn btn-sm btn-danger-solid hidden" id="flattenAllBtn" type="button">Close all trades</button>
+          </div>
+        </div>
+
+        <div id="flattenConfirmBar" class="banner banner-danger hidden" style="margin-bottom:10px;">
+          <div class="banner-body">
+            <span class="banner-title">Confirm close all</span>
+            <span class="banner-msg">Send live Kite BUY orders to close every open sold trade right now?</span>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-sm btn-ghost" id="flattenCancelBtn" type="button">Cancel</button>
+            <button class="btn btn-sm btn-danger-solid" id="flattenConfirmBtn" type="button">Yes, close all now</button>
+          </div>
+        </div>
+
+        <div id="openPositionsEmpty" class="muted empty-note">No open positions right now.</div>
+        <div id="openPositionsTableWrap" class="table-wrap hidden">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Contract</th>
+                <th>Order</th>
+                <th class="num">Lots (Qty)</th>
+                <th class="num">Sold @</th>
+                <th class="num">Current</th>
+                <th class="num">SL / Target</th>
+                <th>Status</th>
+                <th class="num">P&amp;L</th>
+                <th class="num"></th>
+              </tr>
+            </thead>
+            <tbody id="positionsBody"></tbody>
+          </table>
+        </div>
+
+        <details class="tech-drawer">
+          <summary>Closed trades &amp; activity log <span class="title-count" id="tradesCount">(0)</span></summary>
+          <div class="drawer-split">
+            <div>
+              <div class="drawer-subhead">
+                <span class="ribbon-label">Closed trades</span>
+                <a class="data-link" id="tradesCsvLink" href="/api/trades/csv">Download CSV</a>
+              </div>
+              <div class="table-wrap" style="max-height:200px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Closed</th>
+                      <th>Contract</th>
+                      <th class="num">Qty</th>
+                      <th class="num">Sold @</th>
+                      <th class="num">Exit @</th>
+                      <th class="num">P&amp;L</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tradesBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <div>
+              <div class="drawer-subhead">
+                <span class="ribbon-label">Activity log</span>
+              </div>
+              <div class="log-list" id="logsList"></div>
+            </div>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <!-- MINIMALIST SETUP MODAL -->
+  <div id="setupModalBackdrop" class="modal-backdrop hidden">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="setupModalTitle">
+      <div class="modal-head">
+        <div>
+          <h2 id="setupModalTitle">Kite &amp; F&amp;O setup</h2>
+          <div class="pane-sub">Daily Kite session, NSE F&amp;O contract sync, and watched stock universe.</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" id="setupCloseBtn" type="button" aria-label="Close">&times;</button>
+      </div>
+
+      <div class="two-col">
+        <section class="modal-section">
+          <div class="pane-head" style="margin-bottom:10px;">
+            <h3 class="pane-title">Zerodha Kite</h3>
+            <span class="tag-pill" id="kiteSessionBadge">Not signed in</span>
+          </div>
+          <div class="session-card">
+            <div class="session-row">
+              <div>
+                <strong id="kiteUserLabel">Kite account: Not connected</strong>
+                <div class="pane-sub mono" id="kiteRedirectHint">Redirect URL: http://127.0.0.1:7878/kite/callback</div>
+              </div>
+              <div class="head-actions">
+                <a class="btn btn-sm btn-primary" id="kiteSignInBtn" href="/kite/login">Sign in to Kite</a>
+                <button class="btn btn-sm btn-ghost" id="kiteMarginBtn2" type="button">Sync cash</button>
+              </div>
+            </div>
+            <label class="chk-row">
+              <input id="kiteAutoOpenChk" type="checkbox" />
+              <span>Auto-open Kite sign-in each morning</span>
+            </label>
+          </div>
+
+          <div class="head-actions" style="margin-top:10px;">
+            <button class="btn btn-sm btn-primary" id="connectFeedBtn" type="button">Reconnect feed</button>
+            <button class="btn btn-sm btn-ghost" id="disconnectFeedBtn" type="button">Disconnect</button>
+          </div>
+
+          <details class="tech-drawer" style="margin-top:12px;">
+            <summary>Kite API credentials &amp; manual token</summary>
+            <div class="form-grid" style="margin-top:10px;">
+              <label>Kite API key<input class="ctrl-input" id="kiteKey" type="text" /></label>
+              <label>Kite API secret<input class="ctrl-input" id="kiteSecret" type="password" /></label>
+              <label>One-time request token<input class="ctrl-input" id="kiteReqToken" type="text" /></label>
+              <label>Kite access token<input class="ctrl-input" id="kiteAccessToken" type="password" /></label>
+              <label class="chk-row" style="grid-column:span 2;margin-top:2px;"><input id="brPersistSecrets" type="checkbox" /> <span>Remember tokens on PC</span></label>
+            </div>
+            <div class="head-actions" style="margin-top:10px;">
+              <button class="btn btn-sm btn-ghost" id="kiteExchangeBtn" type="button">Exchange request token</button>
+            </div>
+          </details>
+        </section>
+
+        <section class="modal-section">
+          <div class="pane-head" style="margin-bottom:10px;">
+            <div>
+              <h3 class="pane-title">F&amp;O universe</h3>
+              <div class="pane-sub" id="nfoMasterMeta">--</div>
+            </div>
+            <div class="head-actions">
+              <button class="btn btn-sm btn-ghost" id="loadAllFnoSetupBtn" type="button">Load all F&amp;O</button>
+              <button class="btn btn-sm btn-ghost" id="syncNfoBtn" type="button">Sync NSE</button>
+              <button class="btn btn-sm btn-primary" id="saveWatchlistBtn" type="button">Save setup</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:360px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>On</th>
+                  <th>Stock</th>
+                  <th class="num">Lot</th>
+                  <th class="num">Step</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="watchlistBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

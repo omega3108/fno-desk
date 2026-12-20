@@ -1,0 +1,21 @@
+[package]
+name = "fno_gap_algo"
+version = "0.1.0"
+edition = "2021"
+description = "Pure short-only NSE F&O gap-open option selling workstation powered by Zerodha Kite"
+
+[dependencies]
+axum = { version = "0.8", features = ["ws", "json"] }
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+futures-util = "0.3"
+hex = "0.4"
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", features = ["ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "signal"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+urlencoding = "2"

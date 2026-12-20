@@ -1,0 +1,22 @@
+# Build artifacts & portable packages
+/target/
+/target-portable/
+/dist/
+*.exe
+*.pdb
+*.zip
+
+# Local secrets & environment files
+.env
+.env.*
+!.env.live.example
+
+# Runtime session, ledger, contract cache, and user config
+/data/
+/config/default_config.json
+
+# Logs, temp files & OS metadata
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
